@@ -1,0 +1,9 @@
+services:
+  ai_worker:
+    build: .
+    environment:
+      # Kita definisikan host di sini agar mudah diubah
+      - RABBITMQ_HOST=host.docker.internal
+      - MAIN_BACKEND_HOST=host.docker.internal
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
