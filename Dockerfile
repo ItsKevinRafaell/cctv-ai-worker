@@ -1,17 +1,18 @@
-# Tahap 1: Gunakan image Python resmi yang ringan
-FROM python:3.9-slim
+FROM python:3.10-slim
 
-# Tahap 2: Set direktori kerja di dalam kontainer
 WORKDIR /app
 
-# Tahap 3: Salin file requirements terlebih dahulu untuk caching yang lebih baik
-COPY requirements.txt requirements.txt
+RUN apt-get update && apt-get install -y ffmpeg libsm6 libxext6 && rm -rf /var/lib/apt/lists/*
 
-# Tahap 4: Install semua library yang dibutuhkan
-RUN pip install --no-cache-dir -r requirements.txt
+COPY requirements.txt .
 
-# Tahap 5: Salin semua sisa kode proyek
+# Pakai TensorFlow CPU dan OpenCV headless
+RUN pip install --no-cache-dir -r requirements.txt && \
+    pip uninstall -y tensorflow opencv-python && \
+    pip install --no-cache-dir tensorflow-cpu opencv-python-headless
+
+ENV CUDA_VISIBLE_DEVICES=-1
+
 COPY . .
 
-# Tahap 6: Perintah default untuk menjalankan worker saat kontainer dimulai
-CMD [ "python", "./worker.py" ]
+CMD ["python", "worker.py"]

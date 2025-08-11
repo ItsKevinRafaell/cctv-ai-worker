@@ -1,9 +1,19 @@
+version: "3.8"
+
 services:
   ai_worker:
     build: .
-    environment:
-      # Kita definisikan host di sini agar mudah diubah
-      - RABBITMQ_HOST=host.docker.internal
-      - MAIN_BACKEND_HOST=host.docker.internal
+    volumes:
+      - uploads_data:/app/uploads   # sama persis seperti ingestion
+    networks:
+      - cctv_network
     extra_hosts:
       - "host.docker.internal:host-gateway"
+
+volumes:
+  uploads_data:
+    external: true   # harus sama persis
+
+networks:
+  cctv_network:
+    external: true
