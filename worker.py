@@ -1,57 +1,38 @@
-import cv2
-import numpy as np
-from collections import deque
-import tensorflow as tf
+import os
 import sys
+import json
+from core.processor import VideoProcessor
+from services.mq_service import RabbitMQService
+from services.reporting_service import ReportingService
 
-# --- Config (sesuaikan dengan modelmu) ---
-IMAGE_HEIGHT, IMAGE_WIDTH = 64, 64
-SEQUENCE_LENGTH = 50
+# --- PENGATURAN ---
+RABBITMQ_HOST = 'rabbitmq'
+MAIN_BACKEND_HOST = 'api_main'
+QUEUE_NAME = 'video_analysis_tasks'
+MAIN_BACKEND_URL = f'http://{MAIN_BACKEND_HOST}:8080'
 MODEL_PATH = "mod.h5"
 
-# Load model
-model = tf.keras.models.load_model(MODEL_PATH)
+def main():
+    # Inisialisasi semua layanan
+    reporting_service = ReportingService(base_url=MAIN_BACKEND_URL)
+    video_processor = VideoProcessor(reporting_service=reporting_service, model_path=MODEL_PATH)
+    mq_service = RabbitMQService(host=RABBITMQ_HOST, queue_name=QUEUE_NAME)
 
-def analyze_video_clip(path_video):
-    cap = cv2.VideoCapture(path_video)
-    if not cap.isOpened():
-        print(f"Error membuka video: {path_video}")
-        return
+    def on_task_received(ch, method, properties, body):
+        print(f" [x] Menerima tugas baru: {body.decode()}")
+        task = json.loads(body)
+        video_processor.analyze(task)
+        ch.basic_ack(delivery_tag=method.delivery_tag)
 
-    frames_deque = deque(maxlen=SEQUENCE_LENGTH)
-
-    while True:
-        ret, frame = cap.read()
-        if not ret:
-            break
-
-        # Resize dan normalisasi
-        small = cv2.resize(frame, (IMAGE_WIDTH, IMAGE_HEIGHT))
-        small = small.astype(np.float32) / 255.0
-
-        frames_deque.append(small)
-
-        # Jika sudah cukup frame, prediksi
-        if len(frames_deque) == SEQUENCE_LENGTH:
-            seq = np.array(frames_deque, dtype=np.float32)
-            seq = np.expand_dims(seq, axis=0)  # batch size 1
-
-            preds = model.predict(seq, verbose=0)  # prediksi
-            anomaly_prob = float(preds[0][0])
-            normal_prob = float(preds[0][1])
-
-            print(f"Anomaly Probability: {anomaly_prob:.4f}, Normal Probability: {normal_prob:.4f}")
-
-            # Reset deque kalau mau analisa lagi (optional)
-            frames_deque.clear()
-
-    cap.release()
-
-
-if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        print("Usage: python ai_worker.py path_to_video_clip")
+    try:
+        mq_service.consume_tasks(on_task_received)
+    except KeyboardInterrupt:
+        print('Interrupted')
+        mq_service.close()
+        sys.exit(0)
+    except Exception as e:
+        print(f" [!] Terjadi kesalahan fatal saat menghubungkan ke RabbitMQ: {e}")
         sys.exit(1)
 
-    video_path = sys.argv[1]
-    analyze_video_clip(video_path)
+if __name__ == '__main__':
+    main()

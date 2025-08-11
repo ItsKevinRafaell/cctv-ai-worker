@@ -1,18 +1,14 @@
-version: "3.8"
-
 services:
   ai_worker:
     build: .
     volumes:
-      - uploads_data:/app/uploads   # sama persis seperti ingestion
+      - ingestion_uploads:/app/uploads
     networks:
       - cctv_network
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
 
 volumes:
-  uploads_data:
-    external: true   # harus sama persis
+  ingestion_uploads:
+    external: true
 
 networks:
   cctv_network:
